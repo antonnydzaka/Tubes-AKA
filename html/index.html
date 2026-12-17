@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Benchmark Pencarian Simbol Saham</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body { margin: 0; background: #f1f5f9; color: #1e293b; }
+        header { background: #0f172a; color: white; padding: 20px 32px; }
+        header h1 { margin: 0; font-size: 20px; }
+        header p { margin: 4px 0 0; font-size: 13px; color: #cbd5e1; }
+        .layout { display: grid; grid-template-columns: 320px 1fr; gap: 24px; max-width: 1300px; margin: 24px auto; padding: 0 20px; }
+        .panel { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.06); }
+        .panel h2, .panel h3 { margin-top: 0; font-size: 16px; border-bottom: 1px solid #e2e8f0; padding-bottom: 10px; }
+        label { display: block; font-size: 13px; font-weight: 600; margin-top: 14px; margin-bottom: 6px; }
+        input, select { width: 100%; padding: 9px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 14px; }
+        button { width: 100%; padding: 11px; margin-top: 14px; border: none; border-radius: 6px; font-size: 14px; font-weight: 600; cursor: pointer; }
+        .btn-primary { background: #2563eb; color: white; }
+        .btn-primary:hover { background: #1d4ed8; }
+        .btn-secondary { background: #059669; color: white; }
+        .btn-secondary:hover { background: #047857; }
+        .btn-reset { background: #e2e8f0; color: #334155; }
+        .help-text { display: block; margin-top: 7px; color: #64748b; font-size: 12px; line-height: 1.5; }
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px; }
+        table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        th, td { border: 1px solid #e2e8f0; padding: 8px 10px; text-align: center; }
+        th { background: #f8fafc; font-weight: 600; color: #334155; }
+        .chart-wrapper { position: relative; height: 340px; width: 100%; }
+        #status { min-height: 1.5em; color: #475569; }
+        @media (max-width: 800px) {
+            .layout { grid-template-columns: 1fr; }
+            .grid-2 { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+<header>
+    <h1>Benchmark Algoritma Pencarian Simbol Saham</h1>
+    <p>Dataset tunggal: symbols_valid_meta.csv (metadata simbol Nasdaq, tanpa data harga)</p>
+</header>
+
+<main class="layout">
+    <section class="panel">
+        <h2>Pengaturan Pencarian</h2>
+        <label for="searchQuery">Simbol atau nama perusahaan</label>
+        <input id="searchQuery" list="stockOptions" type="search" value="ZYXI" placeholder="Contoh: AAPL atau Apple" autocomplete="off">
+        <datalist id="stockOptions"></datalist>
+        <small id="metadataStatus" class="help-text" role="status">Memuat daftar simbol...</small>
+        <small class="help-text">Simbol dicari secara tepat; nama perusahaan dicari dengan teks yang cocok sebagian, tanpa membedakan huruf besar/kecil.</small>
+
+        <label for="inputSize">Jumlah baris dataset yang diperiksa (n)</label>
+        <input type="number" id="inputSize" min="1" value="8049">
+
+        <label for="algoSelect">Algoritma</label>
+        <select id="algoSelect">
+            <option value="keduanya">Bandingkan Iteratif & Rekursif</option>
+            <option value="iteratif">Iteratif saja</option>
+            <option value="rekursif">Rekursif saja</option>
+        </select>
+        <small class="help-text">Untuk membandingkan kedua running time pada tabel dan grafik, pilih “Bandingkan Iteratif & Rekursif”. Mode tunggal hanya mengukur algoritma yang dipilih.</small>
+
+        <button class="btn-primary" onclick="jalankanTunggal()">Cari dan Uji n</button>
+        <button class="btn-secondary" onclick="jalankanBenchmark()">Benchmark Multi-n</button>
+        <button class="btn-reset" onclick="resetHasil()">Reset Hasil</button>
+        <p id="status" role="status" aria-live="polite"></p>
+    </section>
+
+    <section>
+        <div class="grid-2">
+            <div class="panel">
+                <h2>Hasil Pencarian</h2>
+                <p id="searchResult">Masukkan simbol atau nama perusahaan untuk memulai.</p>
+                <p id="searchDetails" class="help-text"></p>
+            </div>
+            <div class="panel">
+                <h2>Perbandingan Waktu</h2>
+                <div style="max-height: 300px; overflow-y: auto;">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Baris diperiksa (n)</th>
+                                <th>Iteratif (&micro;s)</th>
+                                <th>Rekursif (&micro;s)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="timeTableBody">
+                            <tr><td colspan="3" style="color:#64748b;">Belum ada hasil benchmark</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="panel">
+            <h2>Grafik Perbandingan Running Time</h2>
+            <div class="chart-wrapper">
+                <canvas id="runtimeChart"></canvas>
+            </div>
+        </div>
+    </section>
+</main>
+
+<script>
+    let riwayatUji = [];
+    let jumlahSimbol = 0;
+
+    const runtimeChart = new Chart(document.getElementById('runtimeChart').getContext('2d'), {
+        type: 'line',
+        data: {
+            labels: [],
+            datasets: [
+                {
+                    label: 'Pencarian Iteratif (µs)',
+                    data: [],
+                    borderColor: '#2563eb',
+                    backgroundColor: 'rgba(37, 99, 235, 0.15)',
+                    borderWidth: 2.5,
+                    tension: 0.15
+                },
+                {
+                    label: 'Pencarian Rekursif (µs)',
+                    data: [],
+                    borderColor: '#dc2626',
+                    backgroundColor: 'rgba(220, 38, 38, 0.15)',
+                    borderWidth: 2.5,
+                    tension: 0.15
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                x: { title: { display: true, text: 'Jumlah baris metadata yang diperiksa (n)' } },
+                y: { title: { display: true, text: 'Waktu pencarian (µs)' }, beginAtZero: true }
+            }
+        }
+    });
+
+    async function muatDaftarSimbol() {
+        const status = document.getElementById('metadataStatus');
+        try {
+            const response = await fetch('/api/symbols');
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            const symbols = await response.json();
+            if (!Array.isArray(symbols)) throw new Error(symbols.error || 'Format data simbol tidak valid');
+
+            jumlahSimbol = symbols.length;
+            const inputSize = document.getElementById('inputSize');
+            inputSize.max = jumlahSimbol;
+            inputSize.value = jumlahSimbol;
+
+            const options = document.getElementById('stockOptions');
+            const fragment = document.createDocumentFragment();
+            symbols.forEach(item => {
+                const option = document.createElement('option');
+                option.value = item.symbol;
+                option.label = `${item.symbol} - ${item.name}`;
+                fragment.appendChild(option);
+            });
+            options.appendChild(fragment);
+            status.textContent = `${jumlahSimbol.toLocaleString()} simbol siap dicari.`;
+        } catch (error) {
+            status.textContent = `Metadata gagal dimuat: ${error.message}`;
+        }
+    }
+
+    async function panggilBackendCpp(n, algo) {
+        const query = document.getElementById('searchQuery').value.trim();
+        if (!query) throw new Error('Masukkan simbol atau nama perusahaan.');
+
+        const params = new URLSearchParams({ n, algo, q: query });
+        const response = await fetch(`/api/search?${params.toString()}`);
+        const data = await response.json();
+        if (!response.ok || data.error) throw new Error(data.error || `HTTP ${response.status}`);
+        return data;
+    }
+
+    function perbaruiTampilan(data) {
+        const result = document.getElementById('searchResult');
+        result.textContent = data.found
+            ? `Ditemukan: ${data.symbol} — ${data.name}`
+            : `Tidak ditemukan dalam ${data.n.toLocaleString()} baris pertama.`;
+        document.getElementById('searchDetails').textContent =
+            `Kueri: "${data.query}" · Dataset yang diperiksa: ${data.n.toLocaleString()} baris`;
+
+        const idx = riwayatUji.findIndex(item => item.n === data.n);
+        if (idx >= 0) riwayatUji[idx] = data;
+        else riwayatUji.push(data);
+        riwayatUji.sort((a, b) => a.n - b.n);
+
+        document.getElementById('timeTableBody').innerHTML = riwayatUji
+            .map(item => `<tr>
+                <td>${item.n.toLocaleString()}</td>
+                <td>${item.iteratifUs !== null ? item.iteratifUs.toFixed(2) : '-'}</td>
+                <td>${item.rekursifUs !== null ? item.rekursifUs.toFixed(2) : '-'}</td>
+            </tr>`)
+            .join('');
+
+        runtimeChart.data.labels = riwayatUji.map(item => item.n);
+        runtimeChart.data.datasets[0].data = riwayatUji.map(item => item.iteratifUs);
+        runtimeChart.data.datasets[1].data = riwayatUji.map(item => item.rekursifUs);
+        runtimeChart.update();
+    }
+
+    async function jalankanTunggal() {
+        const n = parseInt(document.getElementById('inputSize').value, 10);
+        const algo = document.getElementById('algoSelect').value;
+        try {
+            const data = await panggilBackendCpp(n, algo);
+            perbaruiTampilan(data);
+            document.getElementById('status').textContent = 'Pencarian selesai.';
+        } catch (error) {
+            document.getElementById('status').textContent = error.message;
+        }
+    }
+
+    async function jalankanBenchmark() {
+        const algo = document.getElementById('algoSelect').value;
+        const ukuranUji = [10, 50, 100, 500, 1000, 2500, 5000, jumlahSimbol]
+            .filter((n, index, list) => n > 0 && n <= jumlahSimbol && list.indexOf(n) === index);
+        try {
+            for (const n of ukuranUji) {
+                const data = await panggilBackendCpp(n, algo);
+                perbaruiTampilan(data);
+            }
+            document.getElementById('status').textContent = 'Benchmark selesai.';
+        } catch (error) {
+            document.getElementById('status').textContent = error.message;
+        }
+    }
+
+    function resetHasil() {
+        riwayatUji = [];
+        document.getElementById('timeTableBody').innerHTML =
+            '<tr><td colspan="3" style="color:#64748b;">Belum ada hasil benchmark</td></tr>';
+        document.getElementById('searchResult').textContent = 'Masukkan simbol atau nama perusahaan untuk memulai.';
+        document.getElementById('searchDetails').textContent = '';
+        runtimeChart.data.labels = [];
+        runtimeChart.data.datasets[0].data = [];
+        runtimeChart.data.datasets[1].data = [];
+        runtimeChart.update();
+    }
+
+    muatDaftarSimbol();
+</script>
+</body>
+</html>
