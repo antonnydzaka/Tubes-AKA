@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Benchmark Pencarian Simbol Saham</title>
+    <title>Benchmark Fibonacci Retracement Saham - Tubes AKA</title>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
         * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
@@ -13,7 +13,7 @@
         header p { margin: 4px 0 0; font-size: 13px; color: #cbd5e1; }
         .layout { display: grid; grid-template-columns: 320px 1fr; gap: 24px; max-width: 1300px; margin: 24px auto; padding: 0 20px; }
         .panel { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.06); }
-        .panel h2, .panel h3 { margin-top: 0; font-size: 16px; border-bottom: 1px solid #e2e8f0; padding-bottom: 10px; }
+        .panel h2 { margin-top: 0; font-size: 16px; border-bottom: 1px solid #e2e8f0; padding-bottom: 10px; }
         label { display: block; font-size: 13px; font-weight: 600; margin-top: 14px; margin-bottom: 6px; }
         input, select { width: 100%; padding: 9px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 14px; }
         button { width: 100%; padding: 11px; margin-top: 14px; border: none; border-radius: 6px; font-size: 14px; font-weight: 600; cursor: pointer; }
@@ -28,7 +28,8 @@
         th, td { border: 1px solid #e2e8f0; padding: 8px 10px; text-align: center; }
         th { background: #f8fafc; font-weight: 600; color: #334155; }
         .chart-wrapper { position: relative; height: 340px; width: 100%; }
-        #status { min-height: 1.5em; color: #475569; }
+        .badge { display: inline-block; padding: 3px 8px; border-radius: 4px; font-size: 12px; background: #dbeafe; color: #1e40af; }
+        #status { min-height: 1.5em; color: #475569; font-size: 13px; }
         @media (max-width: 800px) {
             .layout { grid-template-columns: 1fr; }
             .grid-2 { grid-template-columns: 1fr; }
@@ -37,56 +38,69 @@
 </head>
 <body>
 <header>
-    <h1>Benchmark Algoritma Pencarian Simbol Saham</h1>
-    <p>Dataset tunggal: symbols_valid_meta.csv (metadata simbol Nasdaq, tanpa data harga)</p>
+    <h1>Analisis Kompleksitas Algoritma: Fibonacci Retracement Saham</h1>
+    <p>Perbandingan Efisiensi Algoritma Iteratif vs Rekursif pada Data Historis Saham (Kaggle / Yahoo Finance)</p>
 </header>
 
 <main class="layout">
     <section class="panel">
-        <h2>Pengaturan Pencarian</h2>
-        <label for="searchQuery">Simbol atau nama perusahaan</label>
-        <input id="searchQuery" list="stockOptions" type="search" value="ZYXI" placeholder="Contoh: AAPL atau Apple" autocomplete="off">
-        <datalist id="stockOptions"></datalist>
-        <small id="metadataStatus" class="help-text" role="status">Memuat daftar simbol...</small>
-        <small class="help-text">Simbol dicari secara tepat; nama perusahaan dicari dengan teks yang cocok sebagian, tanpa membedakan huruf besar/kecil.</small>
+        <h2>Pengaturan Pengujian</h2>
 
-        <label for="inputSize">Jumlah baris dataset yang diperiksa (n)</label>
-        <input type="number" id="inputSize" min="1" value="8049">
+        <label for="stockSelect">1. Pilih Saham / Dataset Historis</label>
+        <select id="stockSelect" onchange="ubahPilihanSaham()"></select>
+        <small id="datasetStatus" class="help-text">Memuat daftar dataset saham...</small>
 
-        <label for="algoSelect">Algoritma</label>
+        <label for="inputSize">2. Jumlah Hari Data Historis (n)</label>
+        <input type="number" id="inputSize" min="1" value="1000">
+        <small id="maxRowsHint" class="help-text">Rentang input: 1 hingga maksimal baris dataset.</small>
+
+        <label for="algoSelect">3. Pilih Algoritma</label>
         <select id="algoSelect">
             <option value="keduanya">Bandingkan Iteratif & Rekursif</option>
-            <option value="iteratif">Iteratif saja</option>
-            <option value="rekursif">Rekursif saja</option>
+            <option value="iteratif">Iteratif saja - O(n)</option>
+            <option value="rekursif">Rekursif saja - O(n)</option>
         </select>
-        <small class="help-text">Untuk membandingkan kedua running time pada tabel dan grafik, pilih “Bandingkan Iteratif & Rekursif”. Mode tunggal hanya mengukur algoritma yang dipilih.</small>
 
-        <button class="btn-primary" onclick="jalankanTunggal()">Cari dan Uji n</button>
-        <button class="btn-secondary" onclick="jalankanBenchmark()">Benchmark Multi-n</button>
-        <button class="btn-reset" onclick="resetHasil()">Reset Hasil</button>
+        <button class="btn-primary" onclick="jalankanTunggal()">Hitung & Uji Ukuran n</button>
+        <button class="btn-secondary" onclick="jalankanBenchmark()">Benchmark Multi-n Otomatis</button>
+        <button class="btn-reset" onclick="resetHasil()">Reset Tabel & Grafik</button>
         <p id="status" role="status" aria-live="polite"></p>
     </section>
 
     <section>
         <div class="grid-2">
             <div class="panel">
-                <h2>Hasil Pencarian</h2>
-                <p id="searchResult">Masukkan simbol atau nama perusahaan untuk memulai.</p>
-                <p id="searchDetails" class="help-text"></p>
+                <h2>Level Fibonacci Retracement <span id="activeStockBadge" class="badge">-</span></h2>
+                <table>
+                    <thead>
+                        <tr><th>Level Rasio</th><th>Harga Target ($)</th></tr>
+                    </thead>
+                    <tbody id="fibTableBody">
+                        <tr><td>0.0% (Swing High)</td><td>-</td></tr>
+                        <tr><td>23.6%</td><td>-</td></tr>
+                        <tr><td>38.2%</td><td>-</td></tr>
+                        <tr><td>50.0%</td><td>-</td></tr>
+                        <tr><td>61.8% (Golden Ratio)</td><td>-</td></tr>
+                        <tr><td>78.6%</td><td>-</td></tr>
+                        <tr><td>100.0% (Swing Low)</td><td>-</td></tr>
+                    </tbody>
+                </table>
+                <small id="dateRangeInfo" class="help-text"></small>
             </div>
+
             <div class="panel">
-                <h2>Perbandingan Waktu</h2>
-                <div style="max-height: 300px; overflow-y: auto;">
+                <h2>Perbandingan Running Time</h2>
+                <div style="max-height: 290px; overflow-y: auto;">
                     <table>
                         <thead>
                             <tr>
-                                <th>Baris diperiksa (n)</th>
+                                <th>Input (n hari)</th>
                                 <th>Iteratif (&micro;s)</th>
                                 <th>Rekursif (&micro;s)</th>
                             </tr>
                         </thead>
                         <tbody id="timeTableBody">
-                            <tr><td colspan="3" style="color:#64748b;">Belum ada hasil benchmark</td></tr>
+                            <tr><td colspan="3" style="color:#64748b;">Klik tombol di kiri untuk memulai pengujian</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -94,7 +108,7 @@
         </div>
 
         <div class="panel">
-            <h2>Grafik Perbandingan Running Time</h2>
+            <h2>Grafik Perbandingan Running Time (Iteratif vs Rekursif)</h2>
             <div class="chart-wrapper">
                 <canvas id="runtimeChart"></canvas>
             </div>
@@ -104,7 +118,7 @@
 
 <script>
     let riwayatUji = [];
-    let jumlahSimbol = 0;
+    let daftarDataset = [];
 
     const runtimeChart = new Chart(document.getElementById('runtimeChart').getContext('2d'), {
         type: 'line',
@@ -112,7 +126,7 @@
             labels: [],
             datasets: [
                 {
-                    label: 'Pencarian Iteratif (µs)',
+                    label: 'Algoritma Iteratif O(n) [µs]',
                     data: [],
                     borderColor: '#2563eb',
                     backgroundColor: 'rgba(37, 99, 235, 0.15)',
@@ -120,7 +134,7 @@
                     tension: 0.15
                 },
                 {
-                    label: 'Pencarian Rekursif (µs)',
+                    label: 'Algoritma Rekursif O(n) [µs]',
                     data: [],
                     borderColor: '#dc2626',
                     backgroundColor: 'rgba(220, 38, 38, 0.15)',
@@ -133,58 +147,72 @@
             responsive: true,
             maintainAspectRatio: false,
             scales: {
-                x: { title: { display: true, text: 'Jumlah baris metadata yang diperiksa (n)' } },
-                y: { title: { display: true, text: 'Waktu pencarian (µs)' }, beginAtZero: true }
+                x: { title: { display: true, text: 'Ukuran Masukan n (Jumlah Hari Perdagangan)' } },
+                y: { title: { display: true, text: 'Running Time (Mikrodetik / µs)' }, beginAtZero: true }
             }
         }
     });
 
-    async function muatDaftarSimbol() {
-        const status = document.getElementById('metadataStatus');
+    async function muatDaftarDataset() {
+        const status = document.getElementById('datasetStatus');
         try {
-            const response = await fetch('/api/symbols');
-            if (!response.ok) throw new Error(`HTTP ${response.status}`);
-            const symbols = await response.json();
-            if (!Array.isArray(symbols)) throw new Error(symbols.error || 'Format data simbol tidak valid');
+            const response = await fetch('/api/datasets');
+            const data = await response.json();
+            daftarDataset = data;
 
-            jumlahSimbol = symbols.length;
-            const inputSize = document.getElementById('inputSize');
-            inputSize.max = jumlahSimbol;
-            inputSize.value = jumlahSimbol;
+            const select = document.getElementById('stockSelect');
+            select.innerHTML = data.map(d =>
+                `<option value="${d.id}">${d.name} (${d.rows.toLocaleString()} hari)</option>`
+            ).join('');
 
-            const options = document.getElementById('stockOptions');
-            const fragment = document.createDocumentFragment();
-            symbols.forEach(item => {
-                const option = document.createElement('option');
-                option.value = item.symbol;
-                option.label = `${item.symbol} - ${item.name}`;
-                fragment.appendChild(option);
-            });
-            options.appendChild(fragment);
-            status.textContent = `${jumlahSimbol.toLocaleString()} simbol siap dicari.`;
+            ubahPilihanSaham();
+            status.textContent = `${data.length} dataset saham siap diuji.`;
         } catch (error) {
-            status.textContent = `Metadata gagal dimuat: ${error.message}`;
+            status.textContent = `Gagal memuat daftar dataset: ${error.message}`;
+        }
+    }
+
+    function ubahPilihanSaham() {
+        const selectedId = document.getElementById('stockSelect').value;
+        const found = daftarDataset.find(d => d.id === selectedId);
+        if (found) {
+            const inputSize = document.getElementById('inputSize');
+            inputSize.max = found.rows;
+            if (parseInt(inputSize.value, 10) > found.rows) {
+                inputSize.value = found.rows;
+            }
+            document.getElementById('maxRowsHint').textContent =
+                `Maksimal data untuk ${found.name}: ${found.rows.toLocaleString()} hari.`;
+            resetHasil();
         }
     }
 
     async function panggilBackendCpp(n, algo) {
-        const query = document.getElementById('searchQuery').value.trim();
-        if (!query) throw new Error('Masukkan simbol atau nama perusahaan.');
-
-        const params = new URLSearchParams({ n, algo, q: query });
-        const response = await fetch(`/api/search?${params.toString()}`);
+        const datasetId = document.getElementById('stockSelect').value;
+        const params = new URLSearchParams({ dataset: datasetId, n, algo });
+        const response = await fetch(`/api/calculate?${params.toString()}`);
         const data = await response.json();
         if (!response.ok || data.error) throw new Error(data.error || `HTTP ${response.status}`);
         return data;
     }
 
     function perbaruiTampilan(data) {
-        const result = document.getElementById('searchResult');
-        result.textContent = data.found
-            ? `Ditemukan: ${data.symbol} — ${data.name}`
-            : `Tidak ditemukan dalam ${data.n.toLocaleString()} baris pertama.`;
-        document.getElementById('searchDetails').textContent =
-            `Kueri: "${data.query}" · Dataset yang diperiksa: ${data.n.toLocaleString()} baris`;
+        document.getElementById('activeStockBadge').textContent = data.stockName;
+        document.getElementById('dateRangeInfo').textContent =
+            `Rentang evaluasi: ${data.startDate} s.d. ${data.endDate} (${data.n.toLocaleString()} hari)`;
+
+        const fibRows = [
+            ['0.0% (Swing High)', data.fib.level_0],
+            ['23.6%', data.fib.level_236],
+            ['38.2%', data.fib.level_382],
+            ['50.0%', data.fib.level_500],
+            ['61.8% (Golden Ratio)', data.fib.level_618],
+            ['78.6%', data.fib.level_786],
+            ['100.0% (Swing Low)', data.fib.level_100]
+        ];
+        document.getElementById('fibTableBody').innerHTML = fibRows
+            .map(r => `<tr><td>${r[0]}</td><td>${Number(r[1]).toFixed(2)}</td></tr>`)
+            .join('');
 
         const idx = riwayatUji.findIndex(item => item.n === data.n);
         if (idx >= 0) riwayatUji[idx] = data;
@@ -211,7 +239,7 @@
         try {
             const data = await panggilBackendCpp(n, algo);
             perbaruiTampilan(data);
-            document.getElementById('status').textContent = 'Pencarian selesai.';
+            document.getElementById('status').textContent = 'Perhitungan selesai.';
         } catch (error) {
             document.getElementById('status').textContent = error.message;
         }
@@ -219,14 +247,18 @@
 
     async function jalankanBenchmark() {
         const algo = document.getElementById('algoSelect').value;
-        const ukuranUji = [10, 50, 100, 500, 1000, 2500, 5000, jumlahSimbol]
-            .filter((n, index, list) => n > 0 && n <= jumlahSimbol && list.indexOf(n) === index);
+        const selectedId = document.getElementById('stockSelect').value;
+        const found = daftarDataset.find(d => d.id === selectedId);
+        const maxRows = found ? found.rows : 5000;
+
+        const ukuranUji = [10, 50, 100, 250, 500, 1000, 2500, 5000, maxRows]
+            .filter((n, index, list) => n > 0 && n <= maxRows && list.indexOf(n) === index);
         try {
             for (const n of ukuranUji) {
                 const data = await panggilBackendCpp(n, algo);
                 perbaruiTampilan(data);
             }
-            document.getElementById('status').textContent = 'Benchmark selesai.';
+            document.getElementById('status').textContent = 'Benchmark multi-ukuran selesai.';
         } catch (error) {
             document.getElementById('status').textContent = error.message;
         }
@@ -235,16 +267,15 @@
     function resetHasil() {
         riwayatUji = [];
         document.getElementById('timeTableBody').innerHTML =
-            '<tr><td colspan="3" style="color:#64748b;">Belum ada hasil benchmark</td></tr>';
-        document.getElementById('searchResult').textContent = 'Masukkan simbol atau nama perusahaan untuk memulai.';
-        document.getElementById('searchDetails').textContent = '';
+            '<tr><td colspan="3" style="color:#64748b;">Klik tombol di kiri untuk memulai pengujian</td></tr>';
+        document.getElementById('dateRangeInfo').textContent = '';
         runtimeChart.data.labels = [];
         runtimeChart.data.datasets[0].data = [];
         runtimeChart.data.datasets[1].data = [];
         runtimeChart.update();
     }
 
-    muatDaftarSimbol();
+    muatDaftarDataset();
 </script>
 </body>
 </html>

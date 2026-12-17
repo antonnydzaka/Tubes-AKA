@@ -4,6 +4,7 @@
 #include <vector>
 #include "../models.h"
 
-int cariSimbolRekursif(const std::vector<StockSymbol>& data, const std::string& query, int n);
+long long fibRekursif(int k);
+FibResult hitungFibRetracementRekursif(const std::vector<StockData>& data, int n);
 
 #endif

@@ -4,6 +4,7 @@
 #include <vector>
 #include "../models.h"
 
-int cariSimbolIteratif(const std::vector<StockSymbol>& data, const std::string& query, int n);
+long long fibIteratif(int k);
+FibResult hitungFibRetracementIteratif(const std::vector<StockData>& data, int n);
 
 #endif
