@@ -16,12 +16,13 @@
         .panel h2 { margin-top: 0; font-size: 16px; border-bottom: 1px solid #e2e8f0; padding-bottom: 10px; }
         label { display: block; font-size: 13px; font-weight: 600; margin-top: 14px; margin-bottom: 6px; }
         input, select { width: 100%; padding: 9px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 14px; }
-        button { width: 100%; padding: 11px; margin-top: 14px; border: none; border-radius: 6px; font-size: 14px; font-weight: 600; cursor: pointer; }
+        button { width: 100%; padding: 11px; margin-top: 14px; border: none; border-radius: 6px; font-size: 14px; font-weight: 600; cursor: pointer; transition: 0.2s; }
         .btn-primary { background: #2563eb; color: white; }
         .btn-primary:hover { background: #1d4ed8; }
         .btn-secondary { background: #059669; color: white; }
         .btn-secondary:hover { background: #047857; }
         .btn-reset { background: #e2e8f0; color: #334155; }
+        .btn-reset:hover { background: #cbd5e1; }
         .help-text { display: block; margin-top: 7px; color: #64748b; font-size: 12px; line-height: 1.5; }
         .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px; }
         table { width: 100%; border-collapse: collapse; font-size: 13px; }
@@ -44,7 +45,7 @@
 
 <main class="layout">
     <section class="panel">
-        <h2>Pengaturan Pengujian</h2>
+        <h2>Pengaturan Pencarian & Pengujian</h2>
 
         <label for="stockSelect">1. Pilih Saham / Dataset Historis</label>
         <select id="stockSelect" onchange="ubahPilihanSaham()"></select>
@@ -55,11 +56,12 @@
         <small id="maxRowsHint" class="help-text">Rentang input: 1 hingga maksimal baris dataset.</small>
 
         <label for="algoSelect">3. Pilih Algoritma</label>
-        <select id="algoSelect">
+        <select id="algoSelect" onchange="ubahPilihanAlgoritma()">
             <option value="keduanya">Bandingkan Iteratif & Rekursif</option>
             <option value="iteratif">Iteratif saja - O(n)</option>
             <option value="rekursif">Rekursif saja - O(n)</option>
         </select>
+        <small class="help-text">Mengubah algoritma akan otomatis me-reset dan menggambar ulang grafik sesuai pilihan baru.</small>
 
         <button class="btn-primary" onclick="jalankanTunggal()">Hitung & Uji Ukuran n</button>
         <button class="btn-secondary" onclick="jalankanBenchmark()">Benchmark Multi-n Otomatis</button>
@@ -119,6 +121,7 @@
 <script>
     let riwayatUji = [];
     let daftarDataset = [];
+    let modeTerakhir = null; // Menyimpan mode pengujian terakhir ('tunggal' atau 'benchmark')
 
     const runtimeChart = new Chart(document.getElementById('runtimeChart').getContext('2d'), {
         type: 'line',
@@ -131,7 +134,8 @@
                     borderColor: '#2563eb',
                     backgroundColor: 'rgba(37, 99, 235, 0.15)',
                     borderWidth: 2.5,
-                    tension: 0.15
+                    tension: 0.15,
+                    spanGaps: true
                 },
                 {
                     label: 'Algoritma Rekursif O(n) [µs]',
@@ -139,7 +143,8 @@
                     borderColor: '#dc2626',
                     backgroundColor: 'rgba(220, 38, 38, 0.15)',
                     borderWidth: 2.5,
-                    tension: 0.15
+                    tension: 0.15,
+                    spanGaps: true
                 }
             ]
         },
@@ -187,6 +192,31 @@
         }
     }
 
+    async function ubahPilihanAlgoritma() {
+        const modeSebelumnya = modeTerakhir;
+        const daftarUkuranSebelumnya = riwayatUji.map(item => item.n);
+
+        // Reset tabel & grafik terlebih dahulu
+        resetHasil(false);
+
+        // Jika sebelumnya sudah ada pengujian, langsung jalankan ulang agar grafik muncul kembali
+        if (modeSebelumnya === 'benchmark') {
+            await jalankanBenchmark();
+        } else if (modeSebelumnya === 'tunggal' && daftarUkuranSebelumnya.length > 0) {
+            const algo = document.getElementById('algoSelect').value;
+            try {
+                for (const n of daftarUkuranSebelumnya) {
+                    const data = await panggilBackendCpp(n, algo);
+                    perbaruiTampilan(data);
+                }
+                modeTerakhir = 'tunggal';
+                document.getElementById('status').textContent = 'Grafik diperbarui sesuai algoritma yang dipilih.';
+            } catch (error) {
+                document.getElementById('status').textContent = error.message;
+            }
+        }
+    }
+
     async function panggilBackendCpp(n, algo) {
         const datasetId = document.getElementById('stockSelect').value;
         const params = new URLSearchParams({ dataset: datasetId, n, algo });
@@ -197,6 +227,7 @@
     }
 
     function perbaruiTampilan(data) {
+        const algo = document.getElementById('algoSelect').value;
         document.getElementById('activeStockBadge').textContent = data.stockName;
         document.getElementById('dateRangeInfo').textContent =
             `Rentang evaluasi: ${data.startDate} s.d. ${data.endDate} (${data.n.toLocaleString()} hari)`;
@@ -230,6 +261,8 @@
         runtimeChart.data.labels = riwayatUji.map(item => item.n);
         runtimeChart.data.datasets[0].data = riwayatUji.map(item => item.iteratifUs);
         runtimeChart.data.datasets[1].data = riwayatUji.map(item => item.rekursifUs);
+        runtimeChart.data.datasets[0].hidden = (algo === 'rekursif');
+        runtimeChart.data.datasets[1].hidden = (algo === 'iteratif');
         runtimeChart.update();
     }
 
@@ -238,6 +271,7 @@
         const algo = document.getElementById('algoSelect').value;
         try {
             const data = await panggilBackendCpp(n, algo);
+            modeTerakhir = 'tunggal';
             perbaruiTampilan(data);
             document.getElementById('status').textContent = 'Perhitungan selesai.';
         } catch (error) {
@@ -250,6 +284,9 @@
         const selectedId = document.getElementById('stockSelect').value;
         const found = daftarDataset.find(d => d.id === selectedId);
         const maxRows = found ? found.rows : 5000;
+
+        resetHasil(false);
+        modeTerakhir = 'benchmark';
 
         const ukuranUji = [10, 50, 100, 250, 500, 1000, 2500, 5000, maxRows]
             .filter((n, index, list) => n > 0 && n <= maxRows && list.indexOf(n) === index);
@@ -264,14 +301,17 @@
         }
     }
 
-    function resetHasil() {
+    function resetHasil(hapusMode = true) {
         riwayatUji = [];
+        if (hapusMode) modeTerakhir = null;
         document.getElementById('timeTableBody').innerHTML =
             '<tr><td colspan="3" style="color:#64748b;">Klik tombol di kiri untuk memulai pengujian</td></tr>';
         document.getElementById('dateRangeInfo').textContent = '';
         runtimeChart.data.labels = [];
         runtimeChart.data.datasets[0].data = [];
         runtimeChart.data.datasets[1].data = [];
+        runtimeChart.data.datasets[0].hidden = false;
+        runtimeChart.data.datasets[1].hidden = false;
         runtimeChart.update();
     }
 
