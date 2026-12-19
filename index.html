@@ -142,7 +142,7 @@
   <div class="card">
     <h2>1. Pengujian Studi Kasus: Fibonacci Retracement Pasar Saham</h2>
     <p class="subtitle">
-      Pilih dataset saham CSV yang dimuat oleh server C++, tentukan algoritma dan jumlah hari data historis (n). Semua perhitungan dijalankan oleh backend C++ (<code>main.cpp</code> &amp; folder <code>algoritma/</code>).
+      Pilih dataset saham CSV, algoritma, dan jumlah hari historis (n). Perhitungan dijalankan oleh backend C++ saat server lokal digunakan, atau di browser saat dibuka melalui GitHub Pages.
     </p>
 
     <div class="grid-2">
@@ -229,7 +229,7 @@
   <div class="card">
     <h2>2. Benchmark Multi-Input: Tabel &amp; Grafik Perbandingan Running Time</h2>
     <p class="subtitle">
-      Pengujian dijalankan pada backend C++ untuk berbagai ukuran input n hari (hingga maksimal baris dataset) guna membandingkan running time Iteratif vs Rekursif.
+      Pengujian dijalankan untuk berbagai ukuran input n hari (hingga maksimal baris dataset), menggunakan backend C++ di server lokal atau JavaScript di GitHub Pages.
     </p>
 
     <div class="grid-2">
@@ -317,6 +317,8 @@ void cariMinMaxRekursif(data, idx, n, maxHigh, minLow):
 
 <script>
   let daftarDataset = [];
+  let datasetsMap = {};
+  let modeGitHubPages = false;
   let riwayatUji = [];
   let modeTerakhir = null;
   let isLogScale = false;
@@ -356,22 +358,137 @@ void cariMinMaxRekursif(data, idx, n, maxHigh, minLow):
     }
   });
 
+  function parseCsvText(text) {
+    const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter(line => line.trim() !== '');
+    if (lines.length < 2) return [];
+
+    const headers = lines[0].split(',').map(header => header.trim().toLowerCase().replace(/"/g, ''));
+    const idxDate = headers.indexOf('date');
+    const idxHigh = headers.indexOf('high');
+    const idxLow = headers.indexOf('low');
+    const idxClose = headers.indexOf('close');
+    if (idxDate === -1 || idxHigh === -1 || idxLow === -1 || idxClose === -1) return [];
+
+    const parsed = [];
+    for (let i = 1; i < lines.length; i++) {
+      const cols = lines[i].split(',');
+      if (cols.length <= Math.max(idxDate, idxHigh, idxLow, idxClose)) continue;
+      const high = parseFloat(cols[idxHigh]);
+      const low = parseFloat(cols[idxLow]);
+      const close = parseFloat(cols[idxClose]);
+      const date = cols[idxDate].replace(/"/g, '').trim();
+      if (date && Number.isFinite(high) && Number.isFinite(low) && Number.isFinite(close) && high > 0 && low > 0) {
+        parsed.push({ date, high, low, close });
+      }
+    }
+    return parsed;
+  }
+
+  function generateSyntheticRows(jumlahHari) {
+    let seed = 42;
+    const random = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    const rows = [];
+    let price = 150;
+    for (let i = 0; i < jumlahHari; i++) {
+      price = Math.max(10, price + random() * 7.3 - 3.5);
+      rows.push({
+        date: `Hari-${i + 1}`,
+        high: price + 0.5 + random() * 2,
+        low: Math.max(1, price - (0.5 + random() * 2)),
+        close: price
+      });
+    }
+    return rows;
+  }
+
+  function tampilkanPilihanDataset() {
+    const select = document.getElementById('stockSelect');
+    select.innerHTML = '';
+    for (const dataset of daftarDataset) {
+      const option = document.createElement('option');
+      option.value = dataset.id;
+      option.textContent = `${dataset.name} (${dataset.rows.toLocaleString('id-ID')} hari)`;
+      select.appendChild(option);
+    }
+  }
+
+  async function muatDatasetGitHubPages(statusEl, errorBackend) {
+    modeGitHubPages = true;
+    const daftarCsvRepo = [
+      { id: 'AAPL', name: 'Saham AAPL (AAPL.csv)', path: 'dataset/AAPL.csv' },
+      { id: 'AAT', name: 'Saham AAT (AAT.csv)', path: 'dataset/AAT.csv' },
+      { id: 'AAU', name: 'Saham AAU (AAU.csv)', path: 'dataset/AAU.csv' },
+      { id: 'AAWW', name: 'Saham AAWW (AAWW.csv)', path: 'dataset/AAWW.csv' },
+      { id: 'AAXN', name: 'Saham AAXN (AAXN.csv)', path: 'dataset/AAXN.csv' },
+      { id: 'AB', name: 'Saham AB (AB.csv)', path: 'dataset/AB.csv' },
+      { id: 'ABB', name: 'Saham ABB (ABB.csv)', path: 'dataset/ABB.csv' },
+      { id: 'ABBV', name: 'Saham ABBV (ABBV.csv)', path: 'dataset/ABBV.csv' },
+      { id: 'ABC', name: 'Saham ABC (ABC.csv)', path: 'dataset/ABC.csv' },
+      { id: 'ABCB', name: 'Saham ABCB (ABCB.csv)', path: 'dataset/ABCB.csv' }
+    ];
+    const gagalDimuat = [];
+    datasetsMap = {};
+
+    for (const item of daftarCsvRepo) {
+      try {
+        const csvRes = await fetch(item.path);
+        if (!csvRes.ok) throw new Error(`HTTP ${csvRes.status}`);
+        const parsed = parseCsvText(await csvRes.text());
+        if (parsed.length === 0) throw new Error('CSV kosong atau format kolom tidak valid');
+        datasetsMap[item.id] = {
+          id: item.id,
+          name: item.name,
+          rowsCount: parsed.length,
+          rows: parsed
+        };
+      } catch (error) {
+        gagalDimuat.push(`${item.id} (${error.message})`);
+      }
+    }
+
+    const simRows = generateSyntheticRows(10000);
+    datasetsMap.simulasi = {
+      id: 'simulasi',
+      name: 'Data Simulasi Historis Saham (10.000 Hari)',
+      rowsCount: simRows.length,
+      rows: simRows
+    };
+    daftarDataset = Object.values(datasetsMap).map(dataset => ({
+      id: dataset.id,
+      name: dataset.name,
+      rows: dataset.rowsCount,
+      data: dataset.rows
+    }));
+    tampilkanPilihanDataset();
+    ubahPilihanSaham();
+
+    const jumlahCsv = daftarDataset.length - 1;
+    const detailGagal = gagalDimuat.length > 0
+      ? ` Gagal memuat: ${gagalDimuat.join(', ')}.`
+      : '';
+    statusEl.textContent =
+      `Mode GitHub Pages aktif — ${jumlahCsv} dataset CSV dan data simulasi siap. Perhitungan dan waktu ukur berjalan di JavaScript browser, jadi tidak langsung sebanding dengan C++. Backend lokal: ${errorBackend.message}.${detailGagal}`;
+    await jalankanStudiKasus();
+  }
+
   async function muatDaftarDataset() {
     const status = document.getElementById('datasetStatus');
     try {
       const response = await fetch('/api/datasets');
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       daftarDataset = await response.json();
+      if (!Array.isArray(daftarDataset)) throw new Error('Format daftar dataset dari server tidak valid');
 
-      document.getElementById('stockSelect').innerHTML = daftarDataset
-        .map(d => `<option value="${d.id}">${d.name} (${d.rows.toLocaleString('id-ID')} hari)</option>`)
-        .join('');
-
+      modeGitHubPages = false;
+      tampilkanPilihanDataset();
       ubahPilihanSaham();
       status.textContent = `${daftarDataset.length} dataset saham siap diuji dari server C++.`;
       await jalankanStudiKasus();
     } catch (error) {
-      status.textContent = `Gagal memuat dataset (${error.message}). Pastikan program.exe berjalan di http://localhost:8080.`;
+      await muatDatasetGitHubPages(status, error);
     }
   }
 
@@ -398,14 +515,82 @@ void cariMinMaxRekursif(data, idx, n, maxHigh, minLow):
     } else if (modeSebelumnya === 'tunggal' && daftarUkuranSebelumnya.length > 0) {
       const algo = document.getElementById('algoSelect').value;
       for (const n of daftarUkuranSebelumnya) {
-        perbaruiTampilan(await panggilBackendCpp(n, algo));
+        perbaruiTampilan(await panggilPerhitungan(n, algo));
       }
       modeTerakhir = 'tunggal';
     }
   }
 
-  async function panggilBackendCpp(n, algo) {
+  async function panggilPerhitungan(n, algo) {
     const datasetId = document.getElementById('stockSelect').value;
+    if (modeGitHubPages) {
+      const dataset = datasetsMap[datasetId];
+      if (!dataset) throw new Error('Dataset tidak ditemukan di browser.');
+      const ukuran = Number(n);
+      if (!Number.isInteger(ukuran) || ukuran < 1) throw new Error('Ukuran input n harus bilangan bulat positif.');
+      const jumlahBaris = Math.min(ukuran, dataset.rows.length);
+      const rows = dataset.rows.slice(0, jumlahBaris);
+      const cariMinMaxIteratif = () => {
+        let maxHigh = rows[0].high;
+        let minLow = rows[0].low;
+        for (let i = 1; i < rows.length; i++) {
+          maxHigh = Math.max(maxHigh, rows[i].high);
+          minLow = Math.min(minLow, rows[i].low);
+        }
+        return { maxHigh, minLow };
+      };
+      const cariMinMaxRekursif = (awal, akhir) => {
+        if (akhir - awal === 1) return { maxHigh: rows[awal].high, minLow: rows[awal].low };
+        const tengah = Math.floor((awal + akhir) / 2);
+        const kiri = cariMinMaxRekursif(awal, tengah);
+        const kanan = cariMinMaxRekursif(tengah, akhir);
+        return {
+          maxHigh: Math.max(kiri.maxHigh, kanan.maxHigh),
+          minLow: Math.min(kiri.minLow, kanan.minLow)
+        };
+      };
+      const ukur = (hitung) => {
+        const mulai = performance.now();
+        let hasil;
+        for (let i = 0; i < 10; i++) hasil = hitung();
+        return { hasil, waktuUs: ((performance.now() - mulai) * 100) };
+      };
+
+      let hasil;
+      let iteratifUs = null;
+      let rekursifUs = null;
+      if (algo === 'iteratif' || algo === 'keduanya') {
+        const ukurIteratif = ukur(cariMinMaxIteratif);
+        hasil = ukurIteratif.hasil;
+        iteratifUs = ukurIteratif.waktuUs;
+      }
+      if (algo === 'rekursif' || algo === 'keduanya') {
+        const ukurRekursif = ukur(() => cariMinMaxRekursif(0, rows.length));
+        hasil = ukurRekursif.hasil;
+        rekursifUs = ukurRekursif.waktuUs;
+      }
+      if (!hasil) throw new Error('Pilihan algoritma tidak valid.');
+
+      const selisih = hasil.maxHigh - hasil.minLow;
+      return {
+        n: jumlahBaris,
+        stockName: dataset.name,
+        startDate: rows[0].date,
+        endDate: rows[rows.length - 1].date,
+        iteratifUs,
+        rekursifUs,
+        fib: {
+          level_0: hasil.maxHigh,
+          level_236: hasil.maxHigh - 0.236 * selisih,
+          level_382: hasil.maxHigh - (2584 / 6765) * selisih,
+          level_500: hasil.maxHigh - 0.5 * selisih,
+          level_618: hasil.maxHigh - (4181 / 6765) * selisih,
+          level_786: hasil.maxHigh - 0.786 * selisih,
+          level_100: hasil.minLow
+        }
+      };
+    }
+
     const params = new URLSearchParams({ dataset: datasetId, n, algo });
     const response = await fetch(`/api/calculate?${params.toString()}`);
     const data = await response.json();
@@ -467,7 +652,7 @@ void cariMinMaxRekursif(data, idx, n, maxHigh, minLow):
     const n = parseInt(document.getElementById('inputSize').value, 10);
     const algo = document.getElementById('algoSelect').value;
     try {
-      const data = await panggilBackendCpp(n, algo);
+      const data = await panggilPerhitungan(n, algo);
       modeTerakhir = 'tunggal';
       perbaruiTampilan(data);
       document.getElementById('singleStatus').textContent = 'Perhitungan dari backend C++ selesai.';
@@ -496,7 +681,7 @@ void cariMinMaxRekursif(data, idx, n, maxHigh, minLow):
     modeTerakhir = 'benchmark';
     try {
       for (const n of nList) {
-        perbaruiTampilan(await panggilBackendCpp(n, algo));
+        perbaruiTampilan(await panggilPerhitungan(n, algo));
       }
       document.getElementById('benchStatus').textContent = `Benchmark selesai (${nList.length} ukuran input).`;
     } catch (error) {
