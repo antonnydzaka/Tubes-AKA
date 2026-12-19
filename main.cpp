@@ -10,6 +10,13 @@
 #include <iomanip>
 #include <random>
 #include <filesystem>
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
 #include <winsock2.h>
 #include <ws2tcpip.h>
 
@@ -22,6 +29,14 @@
 using namespace std;
 using namespace std::chrono;
 namespace fs = std::filesystem;
+
+bool cariDirektoriProgram(fs::path& direktori) {
+    wchar_t path[MAX_PATH] = {};
+    const DWORD panjangPath = GetModuleFileNameW(nullptr, path, MAX_PATH);
+    if (panjangPath == 0 || panjangPath >= MAX_PATH) return false;
+    direktori = fs::path(wstring(path, panjangPath)).parent_path();
+    return true;
+}
 
 struct DatasetEntry {
     string id;
@@ -82,12 +97,15 @@ vector<StockData> buatDataSimulasi(int jumlahHari, double hargaAwal = 150.0) {
     return dataset;
 }
 
-map<string, DatasetEntry> muatSemuaDatasetSaham() {
+map<string, DatasetEntry> muatSemuaDatasetSaham(const fs::path& direktoriProgram) {
     map<string, DatasetEntry> semuaDataset;
 
-    // Pindai folder 'dataset/' dan folder saat ini untuk mencari file CSV saham Kaggle
-    vector<string> folderTarget = {"dataset", "."};
-    for (const string& dir : folderTarget) {
+    // Pindai folder dataset di samping program dan folder program untuk file CSV saham
+    const vector<fs::path> folderTarget = {
+        direktoriProgram / "dataset",
+        direktoriProgram
+    };
+    for (const fs::path& dir : folderTarget) {
         if (!fs::exists(dir) || !fs::is_directory(dir)) continue;
         for (const auto& entry : fs::directory_iterator(dir)) {
             if (!entry.is_regular_file()) continue;
@@ -152,16 +170,22 @@ bool parsePositiveInt(const string& text, int& value) {
     return true;
 }
 
-string bacaFileHTML(const string& path) {
+string bacaFileHTML(const fs::path& path) {
     ifstream file(path);
-    if (!file.is_open()) return "<h1>Error: File html/index.html tidak ditemukan!</h1>";
+    if (!file.is_open()) return "<h1>Error: File index.html tidak ditemukan!</h1>";
     stringstream buffer;
     buffer << file.rdbuf();
     return buffer.str();
 }
 
 int main() {
-    map<string, DatasetEntry> semuaDataset = muatSemuaDatasetSaham();
+    fs::path direktoriProgram;
+    if (!cariDirektoriProgram(direktoriProgram)) {
+        cerr << "Gagal menentukan lokasi program.exe.\n";
+        return 1;
+    }
+
+    map<string, DatasetEntry> semuaDataset = muatSemuaDatasetSaham(direktoriProgram);
 
     WSADATA wsaData;
     if (WSAStartup(MAKEWORD(2, 2), &wsaData) != 0) {
@@ -295,7 +319,7 @@ int main() {
                 responseBody = json.str();
             }
         } else {
-            responseBody = bacaFileHTML("html/index.html");
+            responseBody = bacaFileHTML(direktoriProgram / "index.html");
         }
 
         ostringstream httpResponse;
